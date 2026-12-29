@@ -3,6 +3,15 @@ sig
   (* A covariance kernel: k x x' -> covariance. *)
   type kernel = real -> real -> real
 
+  (* A length-scale that is not finite and > 0, or a noise variance that is not
+     finite and >= 0. *)
+  exception Invalid of string
+
+  (* The training covariance K + noise*I is not numerically positive definite,
+     e.g. a repeated x with noise 0.0. The test is relative to the largest
+     diagonal entry, so small-amplitude kernels are fine. *)
+  exception NotPositiveDefinite
+
   (* Squared-exponential (RBF) kernel with length-scale l. *)
   val rbf : real -> kernel
 
@@ -17,7 +26,8 @@ sig
   (* Posterior mean AND latent variance at each query point, for an arbitrary
      kernel and an explicit observation-noise variance (added to the diagonal of
      the training covariance). Variance is k(xq,xq) - k_*^T (K+sigma^2 I)^-1 k_*,
-     i.e. the variance of the latent function (predictive-noise not added). *)
+     i.e. the variance of the latent function (predictive-noise not added), and
+     is never negative. *)
   val predictVar : kernel -> real          (* noise variance sigma^2 *)
                  -> real list -> real list  (* training xs, ys *)
                  -> real list               (* query points *)

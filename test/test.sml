@@ -66,4 +66,58 @@ fun run () = let
   (* GP with matern kernel still (near) interpolates noise-free data *)
   val pm = G.predictVar mk 1.0E~8 xs ys xs
   val () = checkRealTol 1E~3 "matern mean f(1)=1" (1.0, #mean (List.nth (pm, 1)))
+  (* --- ill-conditioned Gram matrix: the variance must not go negative --- *)
+  val () = section "predictVar: variance on an ill-conditioned kernel matrix"
+  val xs8 = List.tabulate (8, real)
+  val ill = G.predictVar (G.rbf 5.0) 1E~12 xs8 (List.map Math.sin xs8)
+              (List.tabulate (15, fn i => 0.5 * real i))
+  val () = check "no variance is negative" (List.all (fn p => #var p >= 0.0) ill)
+  val () = check "variance at x=1 is at most the noise"
+                 (#var (List.nth (ill, 2)) <= 1E~11)
+  (* n = 1: mean = y k / (1 + s), var = 1 - k^2 / (1 + s) *)
+  val one = List.hd (G.predictVar kern 0.5 [0.0] [2.0] [1.0])
+  val () = checkRealTol 1E~12 "one point, mean" (2.0 * Math.exp (~0.5) / 1.5, #mean one)
+  val () = checkRealTol 1E~12 "one point, var" (1.0 - Math.exp (~1.0) / 1.5, #var one)
+
+  (* --- the amplitude of the kernel must not matter --- *)
+  val () = section "small-amplitude kernels"
+  fun tiny a b = 1E~10 * G.rbf 1.0 a b
+  val sm = List.hd (G.predictVar tiny 1E~12 [0.0] [1E~5] [0.0])
+  (* mean = 1e-5 / 1.01, var = 1e-10 - 1e-20 / 1.01e-10 *)
+  val () = checkRealTol 1E~12 "mean" (1E~5 / 1.01, #mean sm)
+  val () = checkRealTol 1E~18 "var" (1E~12 / 1.01, #var sm)
+  (* -y^2/(2 c) - ln c / 2 - ln (2 pi) / 2 with c = 1.01e-10 *)
+  val () = checkRealTol 1E~9 "log marginal likelihood"
+             (~0.5 / 1.01 - 0.5 * Math.ln 1.01E~10 - 0.5 * Math.ln (2.0 * Math.pi),
+              G.logMarginalLikelihood tiny 1E~12 [0.0] [1E~5])
+  (* scaling kernel and noise by c and ys by sqrt c scales mean and var *)
+  val big = G.predictVar kern 0.01 xs ys [0.5]
+  val lit = G.predictVar tiny 1E~12 xs (List.map (fn y => 1E~5 * y) ys) [0.5]
+  val () = checkRealTol 1E~9 "scaled mean" (#mean (List.hd big), 1E5 * #mean (List.hd lit))
+  val () = checkRealTol 1E~9 "scaled var" (#var (List.hd big), 1E10 * #var (List.hd lit))
+
+  (* --- parameters outside their domain --- *)
+  val () = section "invalid parameters"
+  fun invalid name f =
+    check name ((ignore (f ()); false) handle G.Invalid _ => true | _ => false)
+  fun notPD name f =
+    check name ((ignore (f ()); false) handle G.NotPositiveDefinite => true | _ => false)
+  val nan = Real.posInf - Real.posInf
+  val () = invalid "matern32, negative length" (fn () => G.matern32 ~1.0 0.0 1.0)
+  val () = invalid "matern32, zero length" (fn () => G.matern32 0.0 0.0 1.0)
+  val () = invalid "rbf, zero length" (fn () => G.rbf 0.0 0.0 0.0)
+  val () = invalid "rbf, negative length" (fn () => G.rbf ~1.0 0.0 1.0)
+  val () = invalid "rbf, NaN length" (fn () => G.rbf nan 0.0 1.0)
+  val () = invalid "rbf, infinite length" (fn () => G.rbf Real.posInf 0.0 1.0)
+  val () = invalid "predict, zero length" (fn () => G.predict [0.0] [2.0] [0.0] 0.0)
+  val () = invalid "predictVar, negative noise" (fn () => G.predictVar kern ~0.5 xs ys [0.0])
+  val () = invalid "predictVar, NaN noise" (fn () => G.predictVar kern nan xs ys [0.0])
+  val () = invalid "logMarginalLikelihood, negative noise"
+             (fn () => G.logMarginalLikelihood kern ~0.5 xs ys)
+  val () = notPD "predictVar, repeated x without noise"
+             (fn () => G.predictVar kern 0.0 [1.0, 1.0] [2.0, 2.0] [1.0])
+  val () = notPD "logMarginalLikelihood, repeated x without noise"
+             (fn () => G.logMarginalLikelihood kern 0.0 [1.0, 1.0] [2.0, 2.0])
+  val () = checkRealTol 1E~12 "zero noise is allowed"
+             (2.0, #mean (List.hd (G.predictVar kern 0.0 [0.0] [2.0] [0.0])))
 in Harness.run () end end
