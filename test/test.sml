@@ -139,4 +139,10 @@ fun run () = let
              (fn () => G.logMarginalLikelihood kern 0.0 [1.0, 1.0] [2.0, 2.0])
   val () = checkRealTol 1E~12 "zero noise is allowed"
              (2.0, #mean (List.hd (G.predictVar kern 0.0 [0.0] [2.0] [0.0])))
+  (* Poly/ML 5.9.2 reads 2.220446049250313E~16, once the constant here, as half. *)
+  (* with k(0,1) = 1 - 2^-52 the second pivot is 2^-51, below 3 * 2^-52 *)
+  fun close a b = if Real.== (a, b) then 1.0 else if a + b > 1.5 then 0.0
+                  else 1.0 - 1.0 / 4503599627370496.0
+  val () = notPD "pivot of twice the machine epsilon"
+             (fn () => G.predictVar close 0.0 [0.0, 1.0, 2.0] [1.0, 1.0, 1.0] [0.0])
 in Harness.run () end end

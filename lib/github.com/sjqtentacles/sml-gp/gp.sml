@@ -32,7 +32,7 @@ struct
   val jitter = 1.0E~9
 
   (* Double-precision unit of rounding, 2^-52. *)
-  val macheps = 2.220446049250313E~16
+  val macheps = 1.0 / 4503599627370496.0
 
   (* Lower-triangular Cholesky factor of (K + noise*I) for the training inputs
      under kernel k, row-major in an n x n array. A pivot counts as zero relative
