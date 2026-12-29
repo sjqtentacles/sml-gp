@@ -5,22 +5,24 @@ struct
   exception Invalid of string
   exception NotPositiveDefinite
 
-  fun checkLength l =
-    if Real.isFinite l andalso l > 0.0 then ()
-    else raise Invalid "length-scale must be finite and > 0"
+  fun checkLength ok =
+    if ok then () else raise Invalid "length-scale out of range"
 
   fun checkNoise s =
     if Real.isFinite s andalso s >= 0.0 then ()
     else raise Invalid "noise variance must be finite and >= 0"
 
-  (* Squared-exponential (RBF) kernel with length-scale l. *)
+  (* Squared-exponential (RBF) kernel with length-scale l. Only l^2 matters, and
+     l = 0 is the limit: 1 where the points coincide, 0 elsewhere. *)
   fun rbf l =
-    (checkLength l;
-     fn x => fn x' => Math.exp (~0.5 * Math.pow ((x - x') / l, 2.0)))
+    (checkLength (not (Real.isNan l));
+     fn x => fn x' =>
+       if Real.== (l, 0.0) andalso Real.== (x, x') then 1.0
+       else Math.exp (~0.5 * Math.pow ((x - x') / l, 2.0)))
 
   (* Matern 3/2 kernel with length-scale l. *)
   fun matern32 l =
-    (checkLength l;
+    (checkLength (l > 0.0);
      fn x => fn x' =>
        let val r = Real.abs (x - x')
            val s = Math.sqrt 3.0 * r / l
@@ -34,7 +36,9 @@ struct
 
   (* Lower-triangular Cholesky factor of (K + noise*I) for the training inputs
      under kernel k, row-major in an n x n array. A pivot counts as zero relative
-     to the largest diagonal entry, so the amplitude of the kernel is irrelevant.
+     to the diagonal entry it was reduced from, which bounds its rounding error,
+     so neither the amplitude of the kernel nor a prior variance that differs
+     widely between the points matters.
      (Matrix.cholesky and Matrix.solve use an absolute tolerance.) *)
   fun factor (k : kernel) noise (xv : real vector) =
     let
@@ -46,9 +50,7 @@ struct
       val () = from (0, n) (fn i => from (0, i + 1) (fn j =>
                  set (i, j, k (Vector.sub (xv, i)) (Vector.sub (xv, j))
                             + (if i = j then noise else 0.0))))
-      fun maxDiag (i, m) = if i >= n then m
-                           else maxDiag (i + 1, Real.max (m, get (i, i)))
-      val tol = real n * macheps * maxDiag (0, 0.0)
+      val relTol = real n * macheps
       (* a_ij - sum_{c < j} l_ic l_jc *)
       fun reduced (i, j) =
         let fun go (c, s) = if c >= j then s
@@ -58,7 +60,7 @@ struct
         let
           val d = reduced (j, j)
           (* written so that a NaN pivot is rejected too *)
-          val () = if d > tol then () else raise NotPositiveDefinite
+          val () = if d > relTol * get (j, j) then () else raise NotPositiveDefinite
           val ljj = Math.sqrt d
         in
           set (j, j, ljj);

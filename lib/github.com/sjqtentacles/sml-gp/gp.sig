@@ -3,20 +3,24 @@ sig
   (* A covariance kernel: k x x' -> covariance. *)
   type kernel = real -> real -> real
 
-  (* A length-scale that is not finite and > 0, or a noise variance that is not
-     finite and >= 0. *)
+  (* A length-scale outside the range of its kernel (see below), or a noise
+     variance that is not finite and >= 0. *)
   exception Invalid of string
 
   (* The training covariance K + noise*I is not numerically positive definite,
-     e.g. a repeated x with noise 0.0. The test is relative to the largest
-     diagonal entry, so small-amplitude kernels are fine. *)
+     e.g. a repeated x with noise 0.0. The test is relative to the diagonal
+     entries, so small-amplitude kernels are fine. *)
   exception NotPositiveDefinite
 
-  (* Squared-exponential (RBF) kernel with length-scale l. *)
+  (* Squared-exponential (RBF) kernel with length-scale l:
+        k(x,x') = exp(- (x - x')^2 / (2 l^2)).
+     The sign of l is irrelevant, and l = 0 gives the limit (1 if x = x', else 0).
+     Raises Invalid if l is NaN. *)
   val rbf : real -> kernel
 
   (* Matern 3/2 kernel with length-scale l:
-        k(x,x') = (1 + sqrt 3 r / l) * exp(- sqrt 3 r / l),  r = |x - x'|. *)
+        k(x,x') = (1 + sqrt 3 r / l) * exp(- sqrt 3 r / l),  r = |x - x'|.
+     Raises Invalid unless l > 0. *)
   val matern32 : real -> kernel
 
   (* Posterior-mean GP regression with the RBF kernel and length-scale l

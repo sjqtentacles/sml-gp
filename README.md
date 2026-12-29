@@ -12,7 +12,7 @@ marginal likelihood from a Cholesky factor.
 ```sml
 type kernel = real -> real -> real
 
-exception Invalid of string    (* length-scale not > 0, or noise < 0 *)
+exception Invalid of string    (* bad length-scale, or noise < 0 *)
 exception NotPositiveDefinite  (* singular kernel matrix, e.g. a repeated x
                                   with noise 0.0 *)
 

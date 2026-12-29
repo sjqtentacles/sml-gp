@@ -96,6 +96,28 @@ fun run () = let
   val () = checkRealTol 1E~9 "scaled mean" (#mean (List.hd big), 1E5 * #mean (List.hd lit))
   val () = checkRealTol 1E~9 "scaled var" (#var (List.hd big), 1E10 * #var (List.hd lit))
 
+  (* --- prior variances of very different size --- *)
+  val () = section "kernel with a widely varying diagonal"
+  fun brownian a b = Real.min (a, b)
+  (* without noise the mean at a training point is its y, and the variance 0 *)
+  val bm = List.hd (G.predictVar brownian 0.0 [1E~6, 1E12] [1E~3, 1E6] [1E~6])
+  val () = checkRealTol 1E~12 "mean at a small-variance point" (1E~3, #mean bm)
+  val () = checkRealTol 1E~12 "variance at a small-variance point" (0.0, #var bm)
+  (* determinant 1e6 and y^T K^-1 y = 2, both up to about 1e-9 *)
+  val () = checkRealTol 1E~8 "log marginal likelihood"
+             (~1.0 - 0.5 * Math.ln 1E6 - Math.ln (2.0 * Math.pi),
+              G.logMarginalLikelihood brownian 0.0 [1E12, 1E~6] [1E6, 1E~3])
+
+  (* --- limits of the length-scale --- *)
+  val () = section "rbf length-scale limits"
+  val () = checkRealTol 0.0 "zero length, distinct points" (0.0, G.rbf 0.0 0.0 1.0)
+  val () = checkRealTol 0.0 "zero length, equal points" (1.0, G.rbf 0.0 1.0 1.0)
+  val () = checkRealTol 0.0 "negative length acts as its absolute value"
+             (G.rbf 2.0 0.0 1.0, G.rbf ~2.0 0.0 1.0)
+  val () = checkRealTol 0.0 "infinite length" (1.0, G.rbf Real.posInf 0.0 1.0)
+  val () = checkRealTol 1E~6 "predict, zero length, at a training point"
+             (2.0, List.hd (G.predict [0.0] [2.0] [0.0] 0.0))
+
   (* --- parameters outside their domain --- *)
   val () = section "invalid parameters"
   fun invalid name f =
@@ -105,11 +127,8 @@ fun run () = let
   val nan = Real.posInf - Real.posInf
   val () = invalid "matern32, negative length" (fn () => G.matern32 ~1.0 0.0 1.0)
   val () = invalid "matern32, zero length" (fn () => G.matern32 0.0 0.0 1.0)
-  val () = invalid "rbf, zero length" (fn () => G.rbf 0.0 0.0 0.0)
-  val () = invalid "rbf, negative length" (fn () => G.rbf ~1.0 0.0 1.0)
+  val () = invalid "matern32, NaN length" (fn () => G.matern32 nan 0.0 1.0)
   val () = invalid "rbf, NaN length" (fn () => G.rbf nan 0.0 1.0)
-  val () = invalid "rbf, infinite length" (fn () => G.rbf Real.posInf 0.0 1.0)
-  val () = invalid "predict, zero length" (fn () => G.predict [0.0] [2.0] [0.0] 0.0)
   val () = invalid "predictVar, negative noise" (fn () => G.predictVar kern ~0.5 xs ys [0.0])
   val () = invalid "predictVar, NaN noise" (fn () => G.predictVar kern nan xs ys [0.0])
   val () = invalid "logMarginalLikelihood, negative noise"
