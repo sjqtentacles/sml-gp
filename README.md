@@ -12,6 +12,10 @@ marginal likelihood from a Cholesky factor.
 ```sml
 type kernel = real -> real -> real
 
+exception Invalid of string    (* bad length-scale, or noise < 0 *)
+exception NotPositiveDefinite  (* singular kernel matrix, e.g. a repeated x
+                                  with noise 0.0 *)
+
 Gp.rbf l                 (* RBF kernel  exp(-(a-b)^2 / (2 l^2)) *)
 Gp.matern32 l            (* Matern 3/2 kernel *)
 
@@ -29,7 +33,8 @@ Gp.logMarginalLikelihood kernel noise xs ys
 (plus a noise term on the diagonal), solve `(K+σ²I) α = ys`, and predict each
 query point as `Σ αᵢ k(x*, xᵢ)`. The latent variance is
 `k(x*,x*) − k_*ᵀ (K+σ²I)⁻¹ k_*`, which collapses toward zero near observed
-points and rises to the prior variance far from data.
+points and rises to the prior variance far from data. It is computed from a
+Cholesky factor and is never negative.
 
 ```sml
 val xs = [0.0, 1.0, 2.0]
@@ -53,7 +58,7 @@ Gp.logMarginalLikelihood (Gp.rbf 0.01) 0.01 xs ys   (* worse fit *)
 - `predictVar` returns the **latent** function variance (it does not add the
   observation-noise variance back for a predictive interval — add `noise` if you
   want the noisy-observation variance).
-- Solves a dense `n×n` system via `sml-matrix`, so it is intended for modest
+- Factors a dense `n×n` matrix, so it is intended for modest
   training-set sizes.
 
 ## Example
